@@ -1,391 +1,346 @@
 'use client';
-import React, { useState } from 'react';
-import { 
-  Users, 
-  Activity, 
-  DollarSign, 
-  Dumbbell, 
-  AlertTriangle, 
-  Calendar,
-  Plus,
-  CreditCard,
-  UserPlus,
-  Clock,
+import React, { useState, useEffect } from 'react';
+import { api } from '@/lib/api';
+import Sidebar from '@/components/Sidebar';
+import Link from 'next/link';
+import {
+  Users,
+  CheckCircle,
+  AlertCircle,
   TrendingUp,
   TrendingDown,
-  Bell,
-  CheckCircle,
-  XCircle,
-  AlertCircle,
-  Eye,
-  MoreHorizontal
+  DollarSign,
+  Plus,
+  ArrowRight,
+  Activity,
+  Minus,
 } from 'lucide-react';
-import { LineChart, Line, AreaChart, Area, PieChart, Pie, Cell, ResponsiveContainer, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 
+// ── Trend badge ───────────────────────────────────────────────────────────────
+function TrendBadge({ value, inverse = false }) {
+  if (value === null || value === undefined) {
+    return (
+      <span className="flex items-center gap-0.5 text-xs font-semibold text-gray-400 bg-gray-100 px-2 py-1 rounded-full">
+        <Minus className="w-3 h-3" /> N/A
+      </span>
+    );
+  }
+
+  // For "expired" card a rise is bad, so pass inverse=true
+  const isPositive = inverse ? value <= 0 : value >= 0;
+  const color = isPositive
+    ? 'text-emerald-600 bg-emerald-50'
+    : 'text-rose-600 bg-rose-50';
+  const Icon = value >= 0 ? TrendingUp : TrendingDown;
+  const sign = value > 0 ? '+' : '';
+
+  return (
+    <span className={`flex items-center gap-0.5 text-xs font-semibold ${color} px-2 py-1 rounded-full`}>
+      <Icon className="w-3 h-3" />
+      {sign}{value}%
+    </span>
+  );
+}
+
+// ── Stat card ─────────────────────────────────────────────────────────────────
+function StatCard({ title, value, suffix, icon: Icon, accent, change, inverseChange, loading }) {
+  return (
+    <div
+      className="relative bg-white rounded-2xl p-6 shadow-sm border border-gray-100
+                 hover:shadow-md transition-all duration-200 overflow-hidden group"
+    >
+      {/* subtle background glow */}
+      <div
+        className={`absolute inset-0 opacity-0 group-hover:opacity-5 transition-opacity duration-300 ${accent}`}
+      />
+
+      <div className="flex items-start justify-between mb-5">
+        <div className={`p-2.5 rounded-xl ${accent} bg-opacity-10`}>
+          <Icon className={`w-5 h-5 ${accent.replace('bg-', 'text-')}`} />
+        </div>
+        <TrendBadge value={loading ? null : change} inverse={inverseChange} />
+      </div>
+
+      <p className="text-2xl font-bold text-gray-900 tabular-nums">
+        {loading ? (
+          <span className="inline-block w-16 h-7 bg-gray-100 rounded animate-pulse" />
+        ) : (
+          <>
+            {value?.toLocaleString()}
+            {suffix && <span className="ml-1 text-sm font-medium text-gray-400">{suffix}</span>}
+          </>
+        )}
+      </p>
+      <p className="mt-1 text-sm font-medium text-gray-500">{title}</p>
+      <p className="mt-1 text-xs text-gray-400">vs last month</p>
+    </div>
+  );
+}
+
+// ── Main Dashboard ────────────────────────────────────────────────────────────
 const Dashboard = () => {
-  const [selectedTimeRange, setSelectedTimeRange] = useState('7d');
+  const [stats, setStats]               = useState(null);
+  const [recentPayments, setRecentPayments] = useState([]);
+  const [loading, setLoading]           = useState(true);
 
-  // Sample data
-  const kpiData = [
+  useEffect(() => {
+    (async () => {
+      try {
+        setLoading(true);
+        const [statsRes, paymentsRes] = await Promise.all([
+          api.get('/membres/stats/'),
+          api.get('/payments/'),
+        ]);
+        setStats(statsRes.data);
+        setRecentPayments(paymentsRes.data.slice(0, 5));
+      } catch (err) {
+        console.error('Dashboard error:', err);
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  const statCards = [
     {
       title: 'Total Members',
-      value: '1,247',
-      change: '+12%',
-      trend: 'up',
+      value: stats?.total,
       icon: Users,
-      color: 'bg-blue-500'
+      accent: 'bg-blue-500',
+      change: stats?.total_change,
     },
     {
-      title: 'Active Memberships',
-      value: '982',
-      change: '+8%',
-      trend: 'up',
-      icon: Activity,
-      color: 'bg-green-500'
+      title: 'Active Members',
+      value: stats?.active,
+      icon: CheckCircle,
+      accent: 'bg-emerald-500',
+      change: stats?.active_change,
+    },
+    {
+      title: 'Expired',
+      value: stats?.expired,
+      icon: AlertCircle,
+        accent: 'bg-red-50 text-red-700 border-red-200', 
+      change: stats?.expired_change,
+      inverseChange: true,        // a rise in expired is bad
     },
     {
       title: 'Monthly Revenue',
-      value: '$24,680',
-      change: '+15%',
-      trend: 'up',
+      value: stats?.revenue,
+      suffix: 'TND',
       icon: DollarSign,
-      color: 'bg-emerald-500'
+      accent: 'bg-violet-50 text-violet-700 border-violet-200',
+      change: stats?.revenue_change,
     },
-    {
-      title: 'Total Trainers',
-      value: '24',
-      change: '+2',
-      trend: 'up',
-      icon: Dumbbell,
-      color: 'bg-purple-500'
-    },
-    {
-      title: 'Expiring Soon',
-      value: '47',
-      change: '+5',
-      trend: 'up',
-      icon: AlertTriangle,
-      color: 'bg-orange-500'
-    },
-    {
-      title: 'Upcoming Classes',
-      value: '12',
-      change: '-2',
-      trend: 'down',
-      icon: Calendar,
-      color: 'bg-indigo-500'
-    }
-  ];
-
-  const revenueData = [
-    { name: 'Jan', revenue: 18000, members: 890 },
-    { name: 'Feb', revenue: 19500, members: 920 },
-    { name: 'Mar', revenue: 21000, members: 980 },
-    { name: 'Apr', revenue: 22500, members: 1050 },
-    { name: 'May', revenue: 23200, members: 1120 },
-    { name: 'Jun', revenue: 24680, members: 1247 }
-  ];
-
-  const membershipData = [
-    { name: 'Basic', value: 450, color: '#3B82F6' },
-    { name: 'Premium', value: 320, color: '#10B981' },
-    { name: 'VIP', value: 212, color: '#8B5CF6' },
-    { name: 'Student', value: 265, color: '#F59E0B' }
-  ];
-
-  const recentActivity = [
-    {
-      id: 1,
-      type: 'new_member',
-      title: 'New member registered',
-      description: 'Sarah Johnson joined Premium plan',
-      time: '2 min ago',
-      icon: UserPlus,
-      color: 'text-green-600'
-    },
-    {
-      id: 2,
-      type: 'payment',
-      title: 'Payment received',
-      description: '$89 from Mike Chen - Monthly subscription',
-      time: '15 min ago',
-      icon: DollarSign,
-      color: 'text-blue-600'
-    },
-    {
-      id: 3,
-      type: 'renewal',
-      title: 'Membership renewed',
-      description: 'Emma Davis extended VIP membership',
-      time: '1 hour ago',
-      icon: CheckCircle,
-      color: 'text-purple-600'
-    },
-    {
-      id: 4,
-      type: 'trainer',
-      title: 'Trainer assigned',
-      description: 'John Smith assigned to yoga class',
-      time: '2 hours ago',
-      icon: Dumbbell,
-      color: 'text-orange-600'
-    }
-  ];
-
-  const alerts = [
-    {
-      id: 1,
-      type: 'warning',
-      title: 'Memberships Expiring',
-      description: '12 memberships expire in next 7 days',
-      icon: AlertTriangle,
-      color: 'bg-orange-100 text-orange-800 border-orange-200'
-    },
-    {
-      id: 2,
-      type: 'error',
-      title: 'Payment Failures',
-      description: '3 payment failures need attention',
-      icon: XCircle,
-      color: 'bg-red-100 text-red-800 border-red-200'
-    },
-    {
-      id: 3,
-      type: 'info',
-      title: 'Class Cancellation',
-      description: 'Morning yoga class cancelled today',
-      icon: AlertCircle,
-      color: 'bg-blue-100 text-blue-800 border-blue-200'
-    }
-  ];
-
-  const upcomingClasses = [
-    { id: 1, name: 'Morning Yoga', time: '09:00 AM', trainer: 'Lisa Wong', spots: '8/15' },
-    { id: 2, name: 'HIIT Training', time: '10:30 AM', trainer: 'Mike Johnson', spots: '12/12' },
-    { id: 3, name: 'Strength Training', time: '02:00 PM', trainer: 'David Lee', spots: '6/10' },
-    { id: 4, name: 'Pilates', time: '04:00 PM', trainer: 'Sarah Kim', spots: '4/8' }
-  ];
-
-  const quickActions = [
-    { title: 'Add New Member', icon: UserPlus, color: 'bg-blue-500 hover:bg-blue-600' },
-    { title: 'Create Plan', icon: CreditCard, color: 'bg-green-500 hover:bg-green-600' },
-    { title: 'Record Payment', icon: DollarSign, color: 'bg-purple-500 hover:bg-purple-600' },
-    { title: 'Assign Trainer', icon: Dumbbell, color: 'bg-orange-500 hover:bg-orange-600' }
   ];
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-900">Dashboard</h1>
-        <p className="text-gray-600 mt-2">Welcome back! Here's what's happening at your gym today.</p>
-      </div>
+    <div className="flex min-h-screen bg-gray-50">
+      <Sidebar />
 
-      {/* Time Range Selector */}
-      <div className="mb-6">
-        <div className="flex space-x-2">
-          {['7d', '30d', '90d', '1y'].map((range) => (
-            <button
-              key={range}
-              onClick={() => setSelectedTimeRange(range)}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                selectedTimeRange === range
-                  ? 'bg-blue-500 text-white'
-                  : 'bg-white text-gray-600 hover:bg-gray-100'
-              }`}
-            >
-              {range === '7d' ? '7 Days' : range === '30d' ? '30 Days' : range === '90d' ? '90 Days' : '1 Year'}
-            </button>
-          ))}
-        </div>
-      </div>
+      <div className="flex-1 overflow-auto">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-6 mb-8">
-        {kpiData.map((kpi, index) => (
-          <div key={index} className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow">
-            <div className="flex items-center justify-between mb-4">
-              <div className={`p-3 rounded-lg ${kpi.color}`}>
-                <kpi.icon className="w-6 h-6 text-white" />
-              </div>
-              <div className={`flex items-center text-sm ${kpi.trend === 'up' ? 'text-green-600' : 'text-red-600'}`}>
-                {kpi.trend === 'up' ? <TrendingUp className="w-4 h-4 mr-1" /> : <TrendingDown className="w-4 h-4 mr-1" />}
-                {kpi.change}
-              </div>
+          {/* ── Header ─────────────────────────────────────────────── */}
+          <div className="mb-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h1 className="text-3xl font-bold text-gray-900 tracking-tight">
+                Gym Overview
+              </h1>
+              <p className="mt-1 text-sm text-gray-500 flex items-center gap-1.5">
+                <Activity className="w-4 h-4" />
+                Here's what's happening with your gym today.
+              </p>
             </div>
-            <h3 className="text-2xl font-bold text-gray-900 mb-1">{kpi.value}</h3>
-            <p className="text-gray-600 text-sm">{kpi.title}</p>
-          </div>
-        ))}
-      </div>
 
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-        {/* Revenue Chart */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Revenue & Members Growth</h3>
-          <ResponsiveContainer width="100%" height={300}>
-            <AreaChart data={revenueData}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="name" />
-              <YAxis />
-              <Tooltip />
-              <Legend />
-              <Area type="monotone" dataKey="revenue" stroke="#3B82F6" fill="#3B82F6" fillOpacity={0.1} />
-              <Area type="monotone" dataKey="members" stroke="#10B981" fill="#10B981" fillOpacity={0.1} />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-
-        {/* Membership Distribution */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Membership Distribution</h3>
-          <ResponsiveContainer width="100%" height={300}>
-            <PieChart>
-              <Pie
-                data={membershipData}
-                cx="50%"
-                cy="50%"
-                innerRadius={60}
-                outerRadius={120}
-                paddingAngle={5}
-                dataKey="value"
-              >
-                {membershipData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.color} />
-                ))}
-              </Pie>
-              <Tooltip />
-              <Legend />
-            </PieChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
-
-      {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Recent Activity */}
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-gray-900">Recent Activity</h3>
-              <button className="text-blue-600 hover:text-blue-700 text-sm font-medium">View All</button>
-            </div>
-            <div className="space-y-4">
-              {recentActivity.map((activity) => (
-                <div key={activity.id} className="flex items-start space-x-3 p-3 rounded-lg hover:bg-gray-50 transition-colors">
-                  <div className={`p-2 rounded-lg bg-gray-100 ${activity.color}`}>
-                    <activity.icon className="w-4 h-4" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-gray-900">{activity.title}</p>
-                    <p className="text-gray-600 text-sm">{activity.description}</p>
-                    <p className="text-gray-400 text-xs mt-1">{activity.time}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <Link href="/members/addmember">
+              <button className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700
+                                 text-white font-semibold text-sm px-4 py-2.5 rounded-xl
+                                 shadow-sm transition-colors">
+                <Plus className="w-4 h-4" /> Add Member
+              </button>
+            </Link>
           </div>
 
-          {/* Upcoming Classes */}
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-gray-900">Today's Classes</h3>
-              <button className="text-blue-600 hover:text-blue-700 text-sm font-medium">View Schedule</button>
-            </div>
-            <div className="space-y-3">
-              {upcomingClasses.map((class_) => (
-                <div key={class_.id} className="flex items-center justify-between p-3 rounded-lg border border-gray-100 hover:border-gray-200 transition-colors">
-                  <div className="flex items-center space-x-3">
-                    <div className="flex items-center justify-center w-10 h-10 bg-blue-100 rounded-lg">
-                      <Clock className="w-5 h-5 text-blue-600" />
-                    </div>
-                    <div>
-                      <p className="font-medium text-gray-900">{class_.name}</p>
-                      <p className="text-gray-600 text-sm">{class_.trainer} • {class_.time}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <span className="text-sm text-gray-600">{class_.spots}</span>
-                    <button className="p-1 hover:bg-gray-100 rounded">
-                      <MoreHorizontal className="w-4 h-4 text-gray-400" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
+          {/* ── Stat cards ─────────────────────────────────────────── */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-10">
+            {statCards.map((card) => (
+              <StatCard key={card.title} {...card} loading={loading} />
+            ))}
           </div>
-        </div>
 
-        {/* Right Column */}
-        <div className="space-y-6">
-          {/* Quick Actions */}
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Quick Actions</h3>
-            <div className="space-y-3">
-              {quickActions.map((action, index) => (
-                <button
-                  key={index}
-                  className={`w-full flex items-center space-x-3 p-3 rounded-lg text-white transition-colors ${action.color}`}
+          {/* ── Bottom section ─────────────────────────────────────── */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+            {/* Recent Transactions */}
+            <div className="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+              <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+                <h2 className="text-base font-semibold text-gray-900">Recent Transactions</h2>
+                <Link
+                  href="/payment"
+                  className="text-xs font-semibold text-blue-600 hover:text-blue-700
+                             flex items-center gap-1 transition-colors"
                 >
-                  <action.icon className="w-5 h-5" />
-                  <span className="font-medium">{action.title}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+                  View all <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
 
-          {/* Alerts */}
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-gray-900">Alerts</h3>
-              <Bell className="w-5 h-5 text-gray-400" />
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-gray-50 text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                      <th className="px-6 py-3 text-left">Member</th>
+                      <th className="px-6 py-3 text-left">Amount</th>
+                      <th className="px-6 py-3 text-left">Date</th>
+                      <th className="px-6 py-3 text-left">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {loading
+                      ? Array.from({ length: 5 }).map((_, i) => (
+                          <tr key={i}>
+                            {Array.from({ length: 4 }).map((_, j) => (
+                              <td key={j} className="px-6 py-4">
+                                <div className="h-4 bg-gray-100 rounded animate-pulse w-24" />
+                              </td>
+                            ))}
+                          </tr>
+                        ))
+                      : recentPayments.map((payment) => (
+                          <tr key={payment.id} className="hover:bg-gray-50 transition-colors">
+                            <td className="px-6 py-4 font-medium text-gray-900">
+                              {payment.member_name || `Member #${payment.member}`}
+                            </td>
+                            <td className="px-6 py-4 font-bold text-blue-600">
+                              {Number(payment.amount).toLocaleString()} TND
+                            </td>
+                            <td className="px-6 py-4 text-gray-500">
+                              {new Date(payment.date).toLocaleDateString()}
+                            </td>
+                            <td className="px-6 py-4">
+                              <StatusPill status={payment.status} />
+                            </td>
+                          </tr>
+                        ))}
+                  </tbody>
+                </table>
+
+                {!loading && recentPayments.length === 0 && (
+                  <p className="text-center text-sm text-gray-400 py-10">
+                    No transactions yet.
+                  </p>
+                )}
+              </div>
             </div>
-            <div className="space-y-3">
-              {alerts.map((alert) => (
-                <div key={alert.id} className={`p-3 rounded-lg border ${alert.color}`}>
-                  <div className="flex items-start space-x-2">
-                    <alert.icon className="w-5 h-5 mt-0.5" />
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium">{alert.title}</p>
-                      <p className="text-sm opacity-80">{alert.description}</p>
-                    </div>
-                    <button className="text-sm hover:underline">
-                      <Eye className="w-4 h-4" />
-                    </button>
-                  </div>
+
+            {/* Side panel */}
+            <div className="space-y-5">
+
+              {/* Quick Actions */}
+              <div className="bg-blue-600 rounded-2xl p-6 text-white shadow-sm">
+                <h2 className="text-sm font-bold uppercase tracking-widest mb-4 opacity-80">
+                  Quick Actions
+                </h2>
+                <div className="space-y-2.5">
+                  {[
+                    { label: 'Check Expirations', href: '/members?status=expired' },
+                    { label: 'Record Payment',   href: '/payment/new' },
+                  ].map(({ label, href }) => (
+                    <Link key={label} href={href}>
+                      <div className="flex items-center justify-between bg-white/10 hover:bg-white/20
+                                      border border-white/20 rounded-xl px-4 py-2.5 cursor-pointer
+                                      transition-colors group">
+                        <span className="text-sm font-medium">{label}</span>
+                        <ArrowRight className="w-4 h-4 opacity-60 group-hover:translate-x-0.5 transition-transform" />
+                      </div>
+                    </Link>
+                  ))}
                 </div>
-              ))}
+              </div>
+
+              {/* Business tip */}
+              <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+                <h2 className="text-sm font-bold text-gray-900 flex items-center gap-2 mb-3">
+                  <TrendingUp className="w-4 h-4 text-violet-500" />
+                  Business Tip
+                </h2>
+                {loading ? (
+                  <div className="space-y-2">
+                    <div className="h-3 bg-gray-100 rounded animate-pulse" />
+                    <div className="h-3 bg-gray-100 rounded animate-pulse w-4/5" />
+                  </div>
+                ) : (
+                  <p className="text-sm text-gray-600 leading-relaxed">
+                    You have{' '}
+                    <span className="font-bold text-rose-500">{stats?.expired ?? 0} expired</span>{' '}
+                    memberships. Sending a renewal reminder this week could recover revenue quickly.
+                  </p>
+                )}
+              </div>
+
+              {/* Membership breakdown */}
+              {!loading && stats && (
+                <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+                  <h2 className="text-sm font-bold text-gray-900 mb-4">Membership Breakdown</h2>
+                  <MembershipBar stats={stats} />
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Member Stats */}
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Member Stats</h3>
-            <div className="space-y-4">
-              <div className="flex justify-between items-center">
-                <span className="text-gray-600">Check-ins Today</span>
-                <span className="font-semibold text-gray-900">247</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-gray-600">Peak Hours</span>
-                <span className="font-semibold text-gray-900">6-8 PM</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-gray-600">Avg. Session</span>
-                <span className="font-semibold text-gray-900">1.2 hrs</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-gray-600">Retention Rate</span>
-                <span className="font-semibold text-green-600">94%</span>
-              </div>
-            </div>
-          </div>
         </div>
       </div>
     </div>
   );
 };
+
+// ── Status pill ───────────────────────────────────────────────────────────────
+function StatusPill({ status }) {
+  const map = {
+    paid:    'bg-emerald-50 text-emerald-700',
+    pending: 'bg-amber-50 text-amber-700',
+    overdue: 'bg-rose-50 text-rose-700',
+  };
+  return (
+    <span className={`px-2.5 py-1 rounded-full text-xs font-bold capitalize ${map[status] ?? 'bg-gray-100 text-gray-600'}`}>
+      {status}
+    </span>
+  );
+}
+
+// ── Simple horizontal stacked bar ────────────────────────────────────────────
+function MembershipBar({ stats }) {
+  const total = stats.total || 1;
+  const activePct  = Math.round((stats.active  / total) * 100);
+  const expiredPct = Math.round((stats.expired / total) * 100);
+  const suspPct    = 100 - activePct - expiredPct;
+
+  return (
+    <div>
+      <div className="flex rounded-full overflow-hidden h-2.5 mb-3">
+        <div className="bg-emerald-400 transition-all" style={{ width: `${activePct}%` }} />
+        <div className="bg-rose-400   transition-all" style={{ width: `${expiredPct}%` }} />
+        <div className="bg-gray-200   transition-all" style={{ width: `${Math.max(0, suspPct)}%` }} />
+      </div>
+      <div className="flex flex-col gap-1.5 text-xs text-gray-600">
+        <LegendRow color="bg-emerald-400" label="Active"    value={stats.active}    pct={activePct} />
+        <LegendRow color="bg-rose-400"   label="Expired"   value={stats.expired}   pct={expiredPct} />
+        <LegendRow color="bg-gray-300"   label="Suspended" value={stats.suspended} pct={Math.max(0, suspPct)} />
+      </div>
+    </div>
+  );
+}
+
+function LegendRow({ color, label, value, pct }) {
+  return (
+    <div className="flex items-center justify-between">
+      <div className="flex items-center gap-2">
+        <div className={`w-2.5 h-2.5 rounded-full ${color}`} />
+        <span>{label}</span>
+      </div>
+      <span className="font-semibold text-gray-800">{value} <span className="text-gray-400 font-normal">({pct}%)</span></span>
+    </div>
+  );
+}
 
 export default Dashboard;
